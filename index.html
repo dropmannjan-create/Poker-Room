@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Poker Room — Command Center</title>
+<style>
+  :root {
+    --bg: #0b1411;
+    --panel: #11201b;
+    --panel-2: #16291f;
+    --line: #244035;
+    --felt: #1d6b4c;
+    --gold: #e7c14b;
+    --gold-soft: #f1d986;
+    --text: #e8f0ec;
+    --muted: #8fa99c;
+    --red: #d8503e;
+    --shadow: 0 10px 30px rgba(0,0,0,.45);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(1200px 700px at 50% -10%, #15302440, transparent),
+                var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 20px 16px 60px; }
+
+  header.top {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; flex-wrap: wrap; margin-bottom: 18px;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .chip-logo {
+    width: 38px; height: 38px; border-radius: 50%;
+    background: conic-gradient(var(--red) 0 25%, #fff 0 50%, var(--red) 0 75%, #fff 0 100%);
+    border: 3px solid var(--gold);
+    box-shadow: var(--shadow);
+    position: relative;
+  }
+  .chip-logo::after {
+    content: ""; position: absolute; inset: 8px; border-radius: 50%;
+    background: var(--felt); border: 2px dashed #ffffff66;
+  }
+  h1 { font-size: 1.25rem; margin: 0; letter-spacing: .5px; }
+  h1 small { display:block; color: var(--muted); font-weight: 500; font-size: .72rem; letter-spacing: 1.5px; text-transform: uppercase; }
+
+  .tabs { display: flex; gap: 6px; background: var(--panel); padding: 5px; border-radius: 12px; border: 1px solid var(--line); }
+  .tab { padding: 9px 16px; border-radius: 8px; cursor: pointer; color: var(--muted); font-weight: 600; font-size: .9rem; user-select: none; border: none; background: transparent; }
+  .tab.active { background: var(--felt); color: #fff; box-shadow: var(--shadow); }
+
+  .view { display: none; }
+  .view.active { display: block; animation: fade .25s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(6px);} to {opacity:1; transform:none;} }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: var(--shadow); }
+  .card + .card { margin-top: 16px; }
+  .card h2 { margin: 0 0 4px; font-size: 1.05rem; }
+  .card .sub { color: var(--muted); font-size: .82rem; margin-bottom: 14px; }
+
+  /* TIMER */
+  .timer-stage { text-align: center; padding: 8px 0 4px; }
+  .level-label { color: var(--gold); font-weight: 700; letter-spacing: 2px; text-transform: uppercase; font-size: .85rem; }
+  .clock { font-variant-numeric: tabular-nums; font-size: clamp(4rem, 18vw, 9rem); font-weight: 800; line-height: .95; margin: 6px 0; text-shadow: 0 4px 24px #000; }
+  .clock.warn { color: var(--gold-soft); }
+  .clock.done { color: var(--red); }
+  .blinds-now { display: flex; justify-content: center; gap: 28px; flex-wrap: wrap; margin: 10px 0 4px; }
+  .blind-box { text-align: center; }
+  .blind-box .k { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: 1.5px; }
+  .blind-box .v { font-size: 1.8rem; font-weight: 800; color: var(--gold); }
+  .next-up { color: var(--muted); font-size: .85rem; margin-top: 6px; }
+  .next-up b { color: var(--text); }
+  .break-banner { background: #2a3d8f; color:#fff; display:inline-block; padding:4px 12px; border-radius:20px; font-weight:700; letter-spacing:1px; }
+
+  .progress { height: 8px; background: var(--panel-2); border-radius: 6px; overflow: hidden; margin: 18px 0 6px; border: 1px solid var(--line); }
+  .progress > div { height: 100%; background: linear-gradient(90deg, var(--felt), var(--gold)); width: 0%; transition: width .4s linear; }
+  .meta-row { display: flex; justify-content: space-between; color: var(--muted); font-size: .8rem; }
+
+  .controls { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  button.btn { cursor: pointer; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); padding: 11px 18px; border-radius: 10px; font-weight: 700; font-size: .95rem; transition: transform .08s, background .15s; }
+  button.btn:hover { background: #1c3327; }
+  button.btn:active { transform: scale(.96); }
+  button.btn.primary { background: var(--felt); border-color: var(--felt); color: #fff; }
+  button.btn.primary:hover { background: #228a5f; }
+  button.btn.gold { background: var(--gold); border-color: var(--gold); color: #1a1205; }
+  button.btn.danger { background: transparent; border-color: var(--red); color: var(--red); }
+  button.btn.sm { padding: 8px 12px; font-size: .85rem; }
+
+  /* GRID & TABLES */
+  .grid { display: grid; gap: 14px; }
+  .grid.cols-2 { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 720px) { .grid.cols-2 { grid-template-columns: 1fr; } }
+
+  table { width: 100%; border-collapse: collapse; font-size: .92rem; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; }
+  tbody tr:hover { background: #ffffff08; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.current-level { background: #e7c14b1f; }
+  tr.current-level td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
+  tr.break-row td { background: #2a3d8f22; color: var(--gold-soft); font-weight: 600; }
+
+  .chip-dot { display: inline-block; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #ffffff55; vertical-align: -3px; margin-right: 7px; }
+
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: .8rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; letter-spacing: .3px; }
+  .field input, .field select { width: 100%; padding: 10px 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: .95rem; }
+  .inline { display: flex; gap: 10px; align-items: flex-end; }
+  .hint { color: var(--muted); font-size: .78rem; margin-top: 4px; }
+
+  .stat-row { display: flex; gap: 14px; flex-wrap: wrap; }
+  .stat { flex: 1; min-width: 130px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .stat .k { color: var(--muted); font-size: .72rem; text-transform: uppercase; letter-spacing: 1px; }
+  .stat .v { font-size: 1.5rem; font-weight: 800; margin-top: 2px; }
+  .stat .v small { font-size: .8rem; color: var(--muted); font-weight: 600; }
+
+  .denom-editor th, .denom-editor td { padding: 7px 8px; }
+  .denom-editor input { width: 70px; padding: 7px; text-align: right; }
+  .warnbox { background: #d8503e22; border: 1px solid var(--red); color: var(--gold-soft); padding: 10px 12px; border-radius: 10px; font-size: .85rem; margin-top: 10px; }
+  .okbox { background: #1d6b4c22; border: 1px solid var(--felt); padding: 10px 12px; border-radius: 10px; font-size: .85rem; margin-top: 10px; }
+  .footer-note { text-align: center; color: var(--muted); font-size: .75rem; margin-top: 28px; }
+  .switch-row { display:flex; align-items:center; gap:10px; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="chip-logo"></div>
+      <h1>Poker Room<small>Game Night Command Center</small></h1>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-view="timer">Timer</button>
+      <button class="tab" data-view="chips">Chips</button>
+      <button class="tab" data-view="blinds">Blinds</button>
+      <button class="tab" data-view="setup">Setup</button>
+    </div>
+  </header>
+
+  <!-- TIMER -->
+  <section class="view active" id="view-timer">
+    <div class="card">
+      <div class="timer-stage">
+        <div class="level-label" id="levelLabel">Level 1</div>
+        <div class="clock" id="clock">20:00</div>
+        <div id="blindsNow" class="blinds-now"></div>
+        <div class="next-up" id="nextUp"></div>
+      </div>
+      <div class="progress"><div id="progressBar"></div></div>
+      <div class="meta-row">
+        <span id="elapsedLabel">Elapsed 0:00</span>
+        <span id="remainLabel">Remaining —</span>
+      </div>
+      <div class="controls">
+        <button class="btn primary" id="startPause">Start</button>
+        <button class="btn sm" id="prevLevel">‹ Prev</button>
+        <button class="btn sm" id="nextLevel">Next ›</button>
+        <button class="btn sm" id="addMin">+1 min</button>
+        <button class="btn sm" id="subMin">−1 min</button>
+        <button class="btn danger sm" id="resetTimer">Reset</button>
+      </div>
+      <div class="switch-row" style="justify-content:center;">
+        <input type="checkbox" id="soundToggle" checked>
+        <label for="soundToggle" style="margin:0;color:var(--muted);font-size:.82rem;">Beep on level change</label>
+      </div>
+    </div>
+  </section>
+
+  <!-- CHIPS -->
+  <section class="view" id="view-chips">
+    <div class="card">
+      <h2>Chip Distribution</h2>
+      <div class="sub">What each of your players gets at the start.</div>
+      <div class="stat-row" id="chipStats"></div>
+      <div style="margin-top:16px; overflow-x:auto;">
+        <table id="chipTable"></table>
+      </div>
+      <div id="chipWarn"></div>
+    </div>
+    <div class="card">
+      <h2>Total chips needed</h2>
+      <div class="sub">Make sure your set has at least this many of each color.</div>
+      <div style="overflow-x:auto;"><table id="chipTotalTable"></table></div>
+    </div>
+  </section>
+
+  <!-- BLINDS -->
+  <section class="view" id="view-blinds">
+    <div class="card">
+      <h2>Blind Schedule</h2>
+      <div class="sub" id="blindsSub"></div>
+      <div style="overflow-x:auto;"><table id="blindTable"></table></div>
+    </div>
+  </section>
+
+  <!-- SETUP -->
+  <section class="view" id="view-setup">
+    <div class="card">
+      <h2>Game Setup</h2>
+      <div class="sub">Tune these and everything else recalculates.</div>
+      <div class="grid cols-2">
+        <div class="field">
+          <label>Players</label>
+          <input type="number" id="cfgPlayers" min="2" max="10" value="5">
+        </div>
+        <div class="field">
+          <label>Target length</label>
+          <select id="cfgDuration">
+            <option value="120">2 hours</option>
+            <option value="150" selected>2.5 hours</option>
+            <option value="180">3 hours</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Minutes per level (round)</label>
+          <input type="number" id="cfgRound" min="5" max="60" value="20">
+        </div>
+        <div class="field">
+          <label>Starting stack (chips per player)</label>
+          <input type="number" id="cfgStack" min="100" step="25" value="5000">
+        </div>
+        <div class="field">
+          <label>Starting big blind</label>
+          <input type="number" id="cfgBB" min="2" step="25" value="50">
+        </div>
+        <div class="field">
+          <label>Break after level (0 = none)</label>
+          <input type="number" id="cfgBreakAfter" min="0" max="20" value="4">
+        </div>
+      </div>
+      <div class="okbox" id="setupReadout"></div>
+    </div>
+
+    <div class="card">
+      <h2>Your Chip Colors</h2>
+      <div class="sub">Set the value and how many of each color exist in your whole set. Distribution respects these limits.</div>
+      <div style="overflow-x:auto;">
+        <table class="denom-editor" id="denomEditor"></table>
+      </div>
+      <div class="controls" style="justify-content:flex-start; margin-top:12px;">
+        <button class="btn sm" id="addDenom">+ Add color</button>
+        <button class="btn primary sm" id="recalc">Recalculate everything</button>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer-note">Runs entirely in your browser · settings auto-saved on this device · good luck at the felt.</div>
+</div>
+
+<script>
+"use strict";
+
+// ---------- State ----------
+const DEFAULTS = {
+  players: 5,
+  duration: 150,       // minutes target
+  round: 20,           // minutes per level
+  stack: 5000,         // chips per player
+  startBB: 50,         // starting big blind
+  breakAfter: 4,       // insert break after this level (0=none)
+  sound: true,
+  denoms: [            // value + how many exist in the whole set
+    { name: "Green",  value: 25,   color: "#2e9e5b", count: 100 },
+    { name: "Blue",   value: 50,   color: "#3b6fd6", count: 80  },
+    { name: "Black",  value: 100,  color: "#222222", count: 80  },
+    { name: "Pink",   value: 500,  color: "#e86fa6", count: 50  },
+    { name: "Yellow", value: 1000, color: "#e7c14b", count: 40  },
+  ],
+};
+
+let cfg = load();
+
+function load() {
+  try {
+    const raw = localStorage.getItem("pokerRoomCfg");
+    if (raw) return Object.assign(structuredClone(DEFAULTS), JSON.parse(raw));
+  } catch (e) {}
+  return structuredClone(DEFAULTS);
+}
+function save() { localStorage.setItem("pokerRoomCfg", JSON.stringify(cfg)); }
+
+// ---------- Math helpers ----------
+const round25 = n => Math.max(25, Math.round(n / 25) * 25);
+
+// Build a blind schedule that escalates ~1.5x per level until the target
+// length is filled. Small blind = half big blind, rounded to chip-friendly 25s.
+function buildSchedule() {
+  const levels = [];
+  const totalLevels = Math.max(4, Math.ceil(cfg.duration / cfg.round));
+  // Round big blinds to a clean step (2x smallest chip) so SB = BB/2 stays tidy.
+  const smallest = Math.min(...cfg.denoms.map(d => d.value));
+  const step = smallest * 2;
+  const roundBB = n => Math.max(step, Math.round(n / step) * step);
+  let bb = roundBB(cfg.startBB);
+  for (let i = 0; i < totalLevels; i++) {
+    const sb = Math.round(bb / 2);
+    levels.push({ level: i + 1, sb, bb, ante: 0, minutes: cfg.round, isBreak: false });
+    // grow ~1.5x, snap to a tidy chip value
+    let next = roundBB(bb * 1.5);
+    if (next <= bb) next = bb + step;   // always escalate
+    bb = next;
+  }
+  // Insert a break level
+  if (cfg.breakAfter > 0 && cfg.breakAfter < levels.length) {
+    levels.splice(cfg.breakAfter, 0, { isBreak: true, minutes: 10, label: "BREAK" });
+  }
+  return levels;
+}
+
+// Greedy chip distribution: hand out lower denominations for play flexibility,
+// cap each color by (available count / players), then top up with big chips.
+function buildDistribution() {
+  const perPlayer = {};
+  const denoms = [...cfg.denoms].sort((a, b) => a.value - b.value);
+  const maxPer = d => Math.floor(d.count / cfg.players);
+
+  // Sensible target counts for small chips so players can actually make change.
+  // Aim: enough small/medium chips to cover early blinds comfortably.
+  let remaining = cfg.stack;
+  denoms.forEach(d => perPlayer[d.name] = 0);
+
+  // Phase 1: seed small denominations with a baseline (capped by availability).
+  const seeds = {}; // value -> desired baseline count
+  denoms.forEach((d, idx) => {
+    if (idx === 0) seeds[d.name] = 8;        // smallest: a healthy handful
+    else if (idx === 1) seeds[d.name] = 6;
+    else if (idx === 2) seeds[d.name] = 5;
+    else seeds[d.name] = 0;
+  });
+  denoms.forEach(d => {
+    const want = Math.min(seeds[d.name] || 0, maxPer(d));
+    const affordable = Math.floor(remaining / d.value);
+    const give = Math.min(want, affordable);
+    perPlayer[d.name] += give;
+    remaining -= give * d.value;
+  });
+
+  // Phase 2: fill the rest top-down with the largest chips that fit & are available.
+  const big = [...denoms].sort((a, b) => b.value - a.value);
+  let guard = 0;
+  while (remaining >= denoms[0].value && guard++ < 10000) {
+    let placed = false;
+    for (const d of big) {
+      if (d.value <= remaining && perPlayer[d.name] < maxPer(d)) {
+        perPlayer[d.name] += 1;
+        remaining -= d.value;
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) break;
+  }
+
+  const dealt = cfg.stack - remaining;
+  return { perPlayer, dealt, shortfall: remaining };
+}
+
+// ---------- Rendering ----------
+const $ = sel => document.querySelector(sel);
+const fmt = n => n.toLocaleString("en-US");
+
+function renderSetup() {
+  $("#cfgPlayers").value = cfg.players;
+  $("#cfgDuration").value = cfg.duration;
+  $("#cfgRound").value = cfg.round;
+  $("#cfgStack").value = cfg.stack;
+  $("#cfgBB").value = cfg.startBB;
+  $("#cfgBreakAfter").value = cfg.breakAfter;
+  $("#soundToggle").checked = cfg.sound;
+
+  // Denom editor
+  const t = $("#denomEditor");
+  t.innerHTML = `<thead><tr><th>Color</th><th class="num">Value</th><th class="num">In set</th><th></th></tr></thead><tbody></tbody>`;
+  const tb = t.querySelector("tbody");
+  cfg.denoms.forEach((d, i) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><span class="chip-dot" style="background:${d.color}"></span>
+          <input data-i="${i}" data-k="name" value="${d.name}" style="width:90px;text-align:left"></td>
+      <td class="num"><input data-i="${i}" data-k="value" type="number" value="${d.value}"></td>
+      <td class="num"><input data-i="${i}" data-k="count" type="number" value="${d.count}"></td>
+      <td><button class="btn sm danger" data-del="${i}">✕</button></td>`;
+    tb.appendChild(tr);
+  });
+
+  const sched = buildSchedule();
+  const playLevels = sched.filter(l => !l.isBreak).length;
+  const totalMin = sched.reduce((s, l) => s + l.minutes, 0);
+  const bbDepth = Math.round(cfg.stack / cfg.startBB);
+  $("#setupReadout").innerHTML =
+    `<b>${cfg.players} players</b> · starting stack <b>${fmt(cfg.stack)}</b> ` +
+    `(${bbDepth} big blinds deep) · <b>${playLevels} levels</b> of ${cfg.round} min ` +
+    `+ breaks ≈ <b>${(totalMin/60).toFixed(1)} h</b> total.`;
+}
+
+function renderChips() {
+  const denoms = [...cfg.denoms].sort((a, b) => a.value - b.value);
+  const { perPlayer, dealt, shortfall } = buildDistribution();
+
+  const head = `<thead><tr><th>Chip</th><th class="num">Value</th><th class="num">Per player</th><th class="num">Subtotal</th></tr></thead>`;
+  let rows = "";
+  denoms.forEach(d => {
+    const c = perPlayer[d.name] || 0;
+    rows += `<tr><td><span class="chip-dot" style="background:${d.color}"></span>${d.name}</td>
+      <td class="num">${fmt(d.value)}</td><td class="num">${c}</td>
+      <td class="num">${fmt(c * d.value)}</td></tr>`;
+  });
+  rows += `<tr style="font-weight:800"><td>Stack</td><td></td><td></td><td class="num">${fmt(dealt)}</td></tr>`;
+  $("#chipTable").innerHTML = head + `<tbody>${rows}</tbody>`;
+
+  const totalChipsPer = denoms.reduce((s, d) => s + (perPlayer[d.name] || 0), 0);
+  $("#chipStats").innerHTML = `
+    <div class="stat"><div class="k">Per player</div><div class="v">${fmt(dealt)}<small> chips</small></div></div>
+    <div class="stat"><div class="k">Pieces per player</div><div class="v">${totalChipsPer}</div></div>
+    <div class="stat"><div class="k">Players</div><div class="v">${cfg.players}</div></div>
+    <div class="stat"><div class="k">Chips in play</div><div class="v">${fmt(dealt * cfg.players)}</div></div>`;
+
+  // Totals needed vs available
+  const th = `<thead><tr><th>Chip</th><th class="num">Per player</th><th class="num">× ${cfg.players} = need</th><th class="num">In set</th><th class="num">Status</th></tr></thead>`;
+  let trows = "";
+  let anyShort = false;
+  denoms.forEach(d => {
+    const per = perPlayer[d.name] || 0;
+    const need = per * cfg.players;
+    const ok = need <= d.count;
+    if (!ok) anyShort = true;
+    trows += `<tr><td><span class="chip-dot" style="background:${d.color}"></span>${d.name}</td>
+      <td class="num">${per}</td><td class="num">${need}</td><td class="num">${d.count}</td>
+      <td class="num">${ok ? "✅" : "⚠️ short"}</td></tr>`;
+  });
+  $("#chipTotalTable").innerHTML = th + `<tbody>${trows}</tbody>`;
+
+  let warn = "";
+  if (shortfall > 0)
+    warn += `<div class="warnbox">Couldn't deal the full ${fmt(cfg.stack)} with your chip limits — short by ${fmt(shortfall)} per player. Lower the starting stack or add more chips of a color.</div>`;
+  if (anyShort)
+    warn += `<div class="warnbox">Your set may not have enough of a color (see ⚠️). Reduce per-player counts in Setup or use a higher starting big blind.</div>`;
+  if (!warn) warn = `<div class="okbox">Your chip set covers this setup. You're good to deal.</div>`;
+  $("#chipWarn").innerHTML = warn;
+}
+
+function renderBlinds() {
+  const sched = buildSchedule();
+  const playLevels = sched.filter(l => !l.isBreak).length;
+  const totalMin = sched.reduce((s, l) => s + l.minutes, 0);
+  $("#blindsSub").textContent =
+    `${playLevels} levels · ${cfg.round} min each · ~${(totalMin/60).toFixed(1)} h total. ` +
+    `Blinds grow about 1.5× per level.`;
+
+  const head = `<thead><tr><th>Level</th><th class="num">Small</th><th class="num">Big</th><th class="num">Minutes</th><th class="num">Starts at</th></tr></thead>`;
+  let rows = "";
+  let clock = 0;
+  let lvlNum = 0;
+  sched.forEach((l, idx) => {
+    const at = mmss(clock * 60);
+    if (l.isBreak) {
+      rows += `<tr class="break-row"><td colspan="3">☕ ${l.label}</td><td class="num">${l.minutes}</td><td class="num">${at}</td></tr>`;
+    } else {
+      lvlNum++;
+      const cls = idx === game.idx ? "current-level" : "";
+      rows += `<tr class="${cls}"><td>Level ${lvlNum}</td><td class="num">${fmt(l.sb)}</td><td class="num">${fmt(l.bb)}</td><td class="num">${l.minutes}</td><td class="num">${at}</td></tr>`;
+    }
+    clock += l.minutes;
+  });
+  $("#blindTable").innerHTML = head + `<tbody>${rows}</tbody>`;
+}
+
+// ---------- Timer engine ----------
+const game = {
+  schedule: [],
+  idx: 0,           // current index into schedule
+  secsLeft: 0,
+  running: false,
+  ticker: null,
+  elapsed: 0,
+};
+
+function initGame(reset) {
+  game.schedule = buildSchedule();
+  if (reset || game.idx >= game.schedule.length) {
+    game.idx = 0;
+    game.elapsed = 0;
+  }
+  game.secsLeft = game.schedule[game.idx].minutes * 60;
+  paintTimer();
+}
+
+function currentPlayLevelNumber(idx) {
+  let n = 0;
+  for (let i = 0; i <= idx; i++) if (!game.schedule[i].isBreak) n++;
+  return n;
+}
+
+function paintTimer() {
+  const lvl = game.schedule[game.idx];
+  const clockEl = $("#clock");
+  clockEl.textContent = mmss(game.secsLeft);
+  clockEl.classList.toggle("warn", game.secsLeft <= 60 && game.secsLeft > 10);
+  clockEl.classList.toggle("done", game.secsLeft <= 10);
+
+  if (lvl.isBreak) {
+    $("#levelLabel").innerHTML = `<span class="break-banner">☕ BREAK</span>`;
+    $("#blindsNow").innerHTML = `<div class="blind-box"><div class="k">Stretch your legs</div><div class="v">—</div></div>`;
+  } else {
+    $("#levelLabel").textContent = `Level ${currentPlayLevelNumber(game.idx)}`;
+    $("#blindsNow").innerHTML = `
+      <div class="blind-box"><div class="k">Small Blind</div><div class="v">${fmt(lvl.sb)}</div></div>
+      <div class="blind-box"><div class="k">Big Blind</div><div class="v">${fmt(lvl.bb)}</div></div>`;
+  }
+
+  // Next up
+  const next = game.schedule[game.idx + 1];
+  if (next) {
+    if (next.isBreak) $("#nextUp").innerHTML = `Next: <b>☕ Break</b>`;
+    else $("#nextUp").innerHTML = `Next: <b>${fmt(next.sb)} / ${fmt(next.bb)}</b>`;
+  } else {
+    $("#nextUp").innerHTML = `<b>Final level</b> — play it out!`;
+  }
+
+  // Progress within level
+  const total = lvl.minutes * 60;
+  const pct = total ? (1 - game.secsLeft / total) * 100 : 0;
+  $("#progressBar").style.width = pct.toFixed(1) + "%";
+  $("#elapsedLabel").textContent = "Elapsed " + mmss(game.elapsed);
+  const totalMin = game.schedule.reduce((s, l) => s + l.minutes, 0);
+  $("#remainLabel").textContent = "Game total ≈ " + (totalMin/60).toFixed(1) + " h";
+
+  $("#startPause").textContent = game.running ? "Pause" : (game.elapsed > 0 ? "Resume" : "Start");
+  renderBlinds(); // keep highlight in sync
+}
+
+function tick() {
+  if (!game.running) return;
+  game.secsLeft--;
+  game.elapsed++;
+  if (game.secsLeft <= 0) {
+    advance(1, true);
+    return;
+  }
+  paintTimer();
+}
+
+function advance(dir, auto) {
+  const target = game.idx + dir;
+  if (target < 0) return;
+  if (target >= game.schedule.length) {
+    // End of tournament
+    game.running = false;
+    clearInterval(game.ticker);
+    if (cfg.sound) beep(3);
+    $("#levelLabel").textContent = "Game Over";
+    $("#clock").textContent = "00:00";
+    $("#nextUp").innerHTML = "<b>That's the night — count 'em up!</b>";
+    $("#startPause").textContent = "Start";
+    return;
+  }
+  game.idx = target;
+  game.secsLeft = game.schedule[game.idx].minutes * 60;
+  if (auto && cfg.sound) beep(game.schedule[game.idx].isBreak ? 2 : 1);
+  paintTimer();
+}
+
+function mmss(s) {
+  s = Math.max(0, Math.round(s));
+  const m = Math.floor(s / 60);
+  const sec = s % 60;
+  return `${m}:${String(sec).padStart(2, "0")}`;
+}
+
+// Web Audio beep (no asset files needed)
+let audioCtx;
+function beep(times = 1) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    let t = audioCtx.currentTime;
+    for (let i = 0; i < times; i++) {
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.connect(g); g.connect(audioCtx.destination);
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(0.4, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      o.start(t); o.stop(t + 0.36);
+      t += 0.45;
+    }
+  } catch (e) {}
+}
+
+// ---------- Wiring ----------
+function recalcAll() {
+  initGame(true);
+  renderSetup();
+  renderChips();
+  renderBlinds();
+  save();
+}
+
+document.querySelectorAll(".tab").forEach(tab => {
+  tab.addEventListener("click", () => {
+    document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+    document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+    tab.classList.add("active");
+    $("#view-" + tab.dataset.view).classList.add("active");
+  });
+});
+
+// Timer controls
+$("#startPause").addEventListener("click", () => {
+  if (audioCtx === undefined && cfg.sound) { try { audioCtx = new (window.AudioContext||window.webkitAudioContext)(); } catch(e){} }
+  game.running = !game.running;
+  if (game.running) {
+    clearInterval(game.ticker);
+    game.ticker = setInterval(tick, 1000);
+  } else {
+    clearInterval(game.ticker);
+  }
+  paintTimer();
+});
+$("#nextLevel").addEventListener("click", () => advance(1, false));
+$("#prevLevel").addEventListener("click", () => advance(-1, false));
+$("#addMin").addEventListener("click", () => { game.secsLeft += 60; paintTimer(); });
+$("#subMin").addEventListener("click", () => { game.secsLeft = Math.max(1, game.secsLeft - 60); paintTimer(); });
+$("#resetTimer").addEventListener("click", () => {
+  game.running = false; clearInterval(game.ticker);
+  initGame(true);
+});
+$("#soundToggle").addEventListener("change", e => { cfg.sound = e.target.checked; save(); });
+
+// Setup inputs
+function bindCfg(id, key, isNum) {
+  $(id).addEventListener("change", e => {
+    cfg[key] = isNum ? Number(e.target.value) : e.target.value;
+    recalcAll();
+  });
+}
+bindCfg("#cfgPlayers", "players", true);
+bindCfg("#cfgDuration", "duration", true);
+bindCfg("#cfgRound", "round", true);
+bindCfg("#cfgStack", "stack", true);
+bindCfg("#cfgBB", "startBB", true);
+bindCfg("#cfgBreakAfter", "breakAfter", true);
+
+$("#denomEditor").addEventListener("change", e => {
+  const i = e.target.dataset.i, k = e.target.dataset.k;
+  if (i === undefined) return;
+  const v = (k === "name") ? e.target.value : Number(e.target.value);
+  cfg.denoms[i][k] = v;
+  recalcAll();
+});
+$("#denomEditor").addEventListener("click", e => {
+  const del = e.target.dataset.del;
+  if (del !== undefined && cfg.denoms.length > 1) {
+    cfg.denoms.splice(del, 1);
+    recalcAll();
+  }
+});
+$("#addDenom").addEventListener("click", () => {
+  cfg.denoms.push({ name: "New", value: 5000, color: "#cccccc", count: 20 });
+  recalcAll();
+});
+$("#recalc").addEventListener("click", recalcAll);
+
+// ---------- Boot ----------
+initGame(true);
+renderSetup();
+renderChips();
+renderBlinds();
+</script>
+</body>
+</html>
