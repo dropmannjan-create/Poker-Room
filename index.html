@@ -137,6 +137,7 @@
       <button class="tab active" data-view="timer">Timer</button>
       <button class="tab" data-view="chips">Chips</button>
       <button class="tab" data-view="blinds">Blinds</button>
+      <button class="tab" data-view="table">Table</button>
       <button class="tab" data-view="setup">Setup</button>
     </div>
   </header>
@@ -194,6 +195,48 @@
       <h2>Blind Schedule</h2>
       <div class="sub" id="blindsSub"></div>
       <div style="overflow-x:auto;"><table id="blindTable"></table></div>
+    </div>
+  </section>
+
+  <!-- TABLE / PLAYERS -->
+  <section class="view" id="view-table">
+    <div class="card">
+      <h2>Players &amp; Buy-ins</h2>
+      <div class="sub">Add your players, track rebuys/add-ons, and the prize pool updates live.</div>
+      <div class="grid cols-2">
+        <div class="field">
+          <label>Buy-in per entry (cash)</label>
+          <input type="number" id="cfgBuyin" min="0" step="1" value="20">
+        </div>
+        <div class="field">
+          <label>Rebuys allowed?</label>
+          <select id="cfgRebuys">
+            <option value="yes" selected>Yes — same stack &amp; price</option>
+            <option value="no">No — freezeout</option>
+          </select>
+        </div>
+      </div>
+      <div style="overflow-x:auto;"><table id="playerTable"></table></div>
+      <div class="controls" style="justify-content:flex-start; margin-top:12px;">
+        <button class="btn sm" id="addPlayer">+ Add player</button>
+        <button class="btn sm" id="seatRandom">🎲 Randomize seats</button>
+      </div>
+      <div id="seatResult"></div>
+    </div>
+
+    <div class="card">
+      <h2>Prize Pool &amp; Payouts</h2>
+      <div class="sub">Choose how many places pay. Splits are standard for small fields.</div>
+      <div class="field" style="max-width:280px;">
+        <label>Paid places</label>
+        <select id="cfgPaid">
+          <option value="1">Winner takes all</option>
+          <option value="2" selected>Top 2 (65 / 35)</option>
+          <option value="3">Top 3 (50 / 30 / 20)</option>
+        </select>
+      </div>
+      <div class="stat-row" id="poolStats"></div>
+      <div style="margin-top:14px; overflow-x:auto;"><table id="payoutTable"></table></div>
     </div>
   </section>
 
@@ -263,6 +306,16 @@ const DEFAULTS = {
   startBB: 50,         // starting big blind
   breakAfter: 4,       // insert break after this level (0=none)
   sound: true,
+  buyin: 20,           // cash per entry
+  rebuys: "yes",
+  paid: 2,             // number of paid places
+  roster: [            // players: name + number of rebuys/add-ons
+    { name: "Player 1", rebuys: 0 },
+    { name: "Player 2", rebuys: 0 },
+    { name: "Player 3", rebuys: 0 },
+    { name: "Player 4", rebuys: 0 },
+    { name: "Player 5", rebuys: 0 },
+  ],
   denoms: [            // value + how many exist in the whole set
     { name: "Green",  value: 25,   color: "#2e9e5b", count: 100 },
     { name: "Blue",   value: 50,   color: "#3b6fd6", count: 80  },
@@ -469,6 +522,79 @@ function renderBlinds() {
   $("#blindTable").innerHTML = head + `<tbody>${rows}</tbody>`;
 }
 
+const PAYOUTS = { 1: [1], 2: [0.65, 0.35], 3: [0.5, 0.3, 0.2] };
+
+function totalEntries() {
+  const rebuys = cfg.roster.reduce((s, p) => s + (Number(p.rebuys) || 0), 0);
+  return cfg.roster.length + rebuys;
+}
+
+function renderTable() {
+  $("#cfgBuyin").value = cfg.buyin;
+  $("#cfgRebuys").value = cfg.rebuys;
+  $("#cfgPaid").value = cfg.paid;
+
+  // Roster
+  const rebuysOn = cfg.rebuys === "yes";
+  const head = `<thead><tr><th>#</th><th>Player</th>` +
+    (rebuysOn ? `<th class="num">Rebuys</th>` : ``) +
+    `<th class="num">Paid in</th><th></th></tr></thead>`;
+  let rows = "";
+  cfg.roster.forEach((p, i) => {
+    const entries = 1 + (rebuysOn ? (Number(p.rebuys) || 0) : 0);
+    rows += `<tr>
+      <td>${i + 1}</td>
+      <td><input data-pi="${i}" data-pk="name" value="${p.name}" style="width:140px;text-align:left"></td>` +
+      (rebuysOn ? `<td class="num">
+        <button class="btn sm" data-rebuy="${i}" data-d="-1">−</button>
+        <span style="display:inline-block;min-width:22px;text-align:center;font-weight:700">${Number(p.rebuys) || 0}</span>
+        <button class="btn sm" data-rebuy="${i}" data-d="1">+</button></td>` : ``) +
+      `<td class="num">$${entries * cfg.buyin}</td>
+      <td><button class="btn sm danger" data-delplayer="${i}">✕</button></td>
+    </tr>`;
+  });
+  $("#playerTable").innerHTML = head + `<tbody>${rows}</tbody>`;
+
+  // Prize pool
+  const entries = totalEntries();
+  const pool = entries * cfg.buyin;
+  $("#poolStats").innerHTML = `
+    <div class="stat"><div class="k">Players</div><div class="v">${cfg.roster.length}</div></div>
+    <div class="stat"><div class="k">Total entries</div><div class="v">${entries}</div></div>
+    <div class="stat"><div class="k">Buy-in</div><div class="v">$${cfg.buyin}</div></div>
+    <div class="stat"><div class="k">Prize pool</div><div class="v">$${fmt(pool)}</div></div>`;
+
+  // Payouts (round to whole dollars, remainder to 1st place)
+  const splits = PAYOUTS[cfg.paid] || PAYOUTS[2];
+  const amounts = splits.map(s => Math.round(pool * s));
+  const drift = pool - amounts.reduce((a, b) => a + b, 0);
+  if (amounts.length) amounts[0] += drift;
+  const place = ["1st 🥇", "2nd 🥈", "3rd 🥉"];
+  let prows = "";
+  amounts.forEach((amt, i) => {
+    prows += `<tr><td>${place[i]}</td><td class="num">${Math.round(splits[i]*100)}%</td><td class="num">$${fmt(amt)}</td></tr>`;
+  });
+  $("#payoutTable").innerHTML =
+    `<thead><tr><th>Place</th><th class="num">Share</th><th class="num">Payout</th></tr></thead><tbody>${prows}</tbody>`;
+}
+
+function shuffle(arr) {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function randomizeSeats() {
+  const seats = shuffle(cfg.roster.map(p => p.name));
+  let html = `<div class="okbox"><b>Seat order (clockwise):</b><br>`;
+  html += seats.map((n, i) => `Seat ${i + 1} — ${n}`).join(" &nbsp;·&nbsp; ");
+  const dealer = Math.floor(Math.random() * seats.length);
+  html += `<br><br>First dealer button: <b>${seats[dealer]}</b> (Seat ${dealer + 1}).</div>`;
+  $("#seatResult").innerHTML = html;
+}
+
 // ---------- Timer engine ----------
 const game = {
   schedule: [],
@@ -597,6 +723,7 @@ function recalcAll() {
   renderSetup();
   renderChips();
   renderBlinds();
+  renderTable();
   save();
 }
 
@@ -638,7 +765,11 @@ function bindCfg(id, key, isNum) {
     recalcAll();
   });
 }
-bindCfg("#cfgPlayers", "players", true);
+$("#cfgPlayers").addEventListener("change", e => {
+  cfg.players = Math.max(2, Number(e.target.value));
+  syncRosterToCount();
+  recalcAll();
+});
 bindCfg("#cfgDuration", "duration", true);
 bindCfg("#cfgRound", "round", true);
 bindCfg("#cfgStack", "stack", true);
@@ -665,11 +796,45 @@ $("#addDenom").addEventListener("click", () => {
 });
 $("#recalc").addEventListener("click", recalcAll);
 
+// Table / players
+function syncRosterToCount() {
+  while (cfg.roster.length < cfg.players)
+    cfg.roster.push({ name: "Player " + (cfg.roster.length + 1), rebuys: 0 });
+  while (cfg.roster.length > cfg.players)
+    cfg.roster.pop();
+}
+$("#cfgBuyin").addEventListener("change", e => { cfg.buyin = Math.max(0, Number(e.target.value)); renderTable(); save(); });
+$("#cfgRebuys").addEventListener("change", e => { cfg.rebuys = e.target.value; renderTable(); save(); });
+$("#cfgPaid").addEventListener("change", e => { cfg.paid = Number(e.target.value); renderTable(); save(); });
+$("#addPlayer").addEventListener("click", () => {
+  cfg.roster.push({ name: "Player " + (cfg.roster.length + 1), rebuys: 0 });
+  cfg.players = cfg.roster.length;
+  recalcAll();
+});
+$("#seatRandom").addEventListener("click", randomizeSeats);
+$("#playerTable").addEventListener("input", e => {
+  const pi = e.target.dataset.pi;
+  if (pi !== undefined) { cfg.roster[pi][e.target.dataset.pk] = e.target.value; save(); }
+});
+$("#playerTable").addEventListener("click", e => {
+  const rb = e.target.dataset.rebuy, del = e.target.dataset.delplayer;
+  if (rb !== undefined) {
+    const p = cfg.roster[rb];
+    p.rebuys = Math.max(0, (Number(p.rebuys) || 0) + Number(e.target.dataset.d));
+    renderTable(); save();
+  } else if (del !== undefined && cfg.roster.length > 2) {
+    cfg.roster.splice(del, 1);
+    cfg.players = cfg.roster.length;
+    recalcAll();
+  }
+});
+
 // ---------- Boot ----------
 initGame(true);
 renderSetup();
 renderChips();
 renderBlinds();
+renderTable();
 </script>
 </body>
 </html>
