@@ -364,43 +364,46 @@ function buildSchedule() {
   return levels;
 }
 
-// Greedy chip distribution: hand out lower denominations for play flexibility,
-// cap each color by (available count / players), then top up with big chips.
+// Balanced chip distribution following standard tournament practice:
+// players need plenty of small chips early (for SB/BB/raises), medium
+// chips for the mid-game, and a few large chips for the steep late
+// levels. Every denomination should get used — no "skipped" colors.
 function buildDistribution() {
-  const perPlayer = {};
   const denoms = [...cfg.denoms].sort((a, b) => a.value - b.value);
   const maxPer = d => Math.floor(d.count / cfg.players);
+  const pp = {};
+  denoms.forEach(d => pp[d.name] = 0);
 
-  // Sensible target counts for small chips so players can actually make change.
-  // Aim: enough small/medium chips to cover early blinds comfortably.
-  let remaining = cfg.stack;
-  denoms.forEach(d => perPlayer[d.name] = 0);
+  // Target piece counts by rank from smallest. Used widely in home
+  // tournament guides for balanced playability across all blind levels.
+  const PROFILES = {
+    2: [10, 4],
+    3: [10, 6, 4],
+    4: [8,  6, 5, 3],
+    5: [8,  6, 5, 4, 2],
+    6: [8,  6, 5, 4, 3, 2],
+  };
+  const profile = PROFILES[denoms.length] || PROFILES[5];
 
-  // Phase 1: seed small denominations with a baseline (capped by availability).
-  const seeds = {}; // value -> desired baseline count
-  denoms.forEach((d, idx) => {
-    if (idx === 0) seeds[d.name] = 8;        // smallest: a healthy handful
-    else if (idx === 1) seeds[d.name] = 6;
-    else if (idx === 2) seeds[d.name] = 5;
-    else seeds[d.name] = 0;
-  });
-  denoms.forEach(d => {
-    const want = Math.min(seeds[d.name] || 0, maxPer(d));
-    const affordable = Math.floor(remaining / d.value);
-    const give = Math.min(want, affordable);
-    perPlayer[d.name] += give;
-    remaining -= give * d.value;
+  // Phase 1: lay down the target profile (respecting chip availability).
+  denoms.forEach((d, i) => {
+    const target = profile[i] !== undefined ? profile[i] : 1;
+    pp[d.name] = Math.min(target, maxPer(d));
   });
 
-  // Phase 2: fill the rest top-down with the largest chips that fit & are available.
-  const big = [...denoms].sort((a, b) => b.value - a.value);
+  let total = denoms.reduce((s, d) => s + pp[d.name] * d.value, 0);
+  let diff = cfg.stack - total;
+
+  // Phase 2: if short, add chips starting from the largest that fits — keeps
+  // piece counts reasonable while still hitting the exact stack total.
+  const big = [...denoms].slice().reverse();
   let guard = 0;
-  while (remaining >= denoms[0].value && guard++ < 10000) {
+  while (diff >= denoms[0].value && guard++ < 10000) {
     let placed = false;
     for (const d of big) {
-      if (d.value <= remaining && perPlayer[d.name] < maxPer(d)) {
-        perPlayer[d.name] += 1;
-        remaining -= d.value;
+      if (d.value <= diff && pp[d.name] < maxPer(d)) {
+        pp[d.name]++;
+        diff -= d.value;
         placed = true;
         break;
       }
@@ -408,8 +411,39 @@ function buildDistribution() {
     if (!placed) break;
   }
 
-  const dealt = cfg.stack - remaining;
-  return { perPlayer, dealt, shortfall: remaining };
+  // Phase 3: if over, peel chips off starting with the LARGEST denom — small
+  // chips matter most for early-blind playability, so we'd rather drop a
+  // yellow than a green when the stack is modest.
+  guard = 0;
+  while (diff < 0 && guard++ < 10000) {
+    let removed = false;
+    for (const d of big) {                   // largest first
+      if (pp[d.name] > 0 && d.value <= -diff) {
+        pp[d.name]--;
+        diff += d.value;
+        removed = true;
+        break;
+      }
+    }
+    if (!removed) {
+      // Trade one big chip for a smaller one to land exactly on stack.
+      for (const d of big) {
+        if (pp[d.name] === 0) continue;
+        const smaller = denoms.find(x => x.value < d.value && x.value <= d.value + diff && pp[x.name] < maxPer(x));
+        if (smaller) {
+          pp[d.name]--;
+          pp[smaller.name]++;
+          diff += d.value - smaller.value;
+          removed = true;
+          break;
+        }
+      }
+      if (!removed) break;
+    }
+  }
+
+  const dealt = cfg.stack - Math.max(0, diff);
+  return { perPlayer: pp, dealt, shortfall: Math.max(0, diff) };
 }
 
 // ---------- Rendering ----------
